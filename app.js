@@ -226,6 +226,8 @@ function setupAnimations(object, clips) {
     Infinity,
   );
   activeAction.clampWhenFinished = !animationLoop.checked;
+  activeAction.paused = false;
+  activeAction.play();
   animationProgress.value = "0";
   animationTime.textContent = `0:00 / ${formatTime(animationActions[0].clip.duration)}`;
   animationPanel.hidden = false;
