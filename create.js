@@ -14,6 +14,14 @@ const nameInput = document.querySelector("#property-name");
 const colorInput = document.querySelector("#property-color");
 const exportFormat = document.querySelector("#export-format");
 const status = document.querySelector("#editor-status");
+const animationDurationInput = document.querySelector("#animation-duration");
+const animationTimeInput = document.querySelector("#animation-time");
+const animationTimeLabel = document.querySelector("#animation-time-label");
+const animationPlayButton = document.querySelector("#animation-play");
+const animationLoopInput = document.querySelector("#animation-loop");
+const keyframeList = document.querySelector("#keyframe-list");
+const addKeyframeButton = document.querySelector("#add-keyframe");
+const deleteKeyframeButton = document.querySelector("#delete-keyframe");
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x111318);
@@ -61,6 +69,10 @@ const entries = [];
 let selectedEntry = null;
 let nextObjectNumber = 1;
 let statusTimeout = 0;
+let animationDuration = 5;
+let currentTime = 0;
+let isPlaying = false;
+let previousFrameTime = null;
 
 function resize() {
   const width = page.clientWidth;
@@ -108,7 +120,10 @@ function updateProperties() {
   const hasSelection = selectedEntry !== null;
   noSelection.hidden = hasSelection;
   propertiesForm.hidden = !hasSelection;
-  if (!hasSelection) return;
+  if (!hasSelection) {
+    updateKeyframeControls();
+    return;
+  }
 
   nameInput.value = selectedEntry.name;
   colorInput.value = `#${selectedEntry.mesh.material.color.getHexString()}`;
@@ -120,6 +135,102 @@ function updateProperties() {
       : selectedEntry.mesh[transform][axis];
     input.value = String(Number(value.toFixed(2)));
   }
+  updateKeyframeControls();
+}
+
+function getAnimationDuration() {
+  return animationDuration;
+}
+
+function hasAnimatableEntry() {
+  return entries.some((entry) => entry.keyframes.length >= 2);
+}
+
+function findCurrentKeyframe(entry) {
+  return entry?.keyframes.find((frame) => Math.abs(frame.time - currentTime) < 0.005);
+}
+
+function updateKeyframeControls() {
+  const duration = getAnimationDuration();
+  animationTimeInput.max = String(duration);
+  animationTimeInput.value = String(Number(currentTime.toFixed(2)));
+  animationTimeLabel.textContent = `${currentTime.toFixed(2)} / ${duration.toFixed(2)} 秒`;
+  animationPlayButton.disabled = !hasAnimatableEntry();
+  animationPlayButton.textContent = isPlaying ? "❚❚ 停止" : "▶ 再生";
+  addKeyframeButton.disabled = !selectedEntry;
+  deleteKeyframeButton.disabled = !findCurrentKeyframe(selectedEntry);
+}
+
+function updateKeyframeList() {
+  keyframeList.replaceChildren();
+  const frames = entries
+    .flatMap((entry) => entry.keyframes.map((frame) => ({ entry, frame })))
+    .sort((a, b) => a.frame.time - b.frame.time);
+
+  if (frames.length === 0) {
+    const hint = document.createElement("span");
+    hint.className = "keyframe-empty";
+    hint.textContent = "時刻を選択し、形状を編集して「この時刻にキーを追加」を押してください。";
+    keyframeList.append(hint);
+    updateKeyframeControls();
+    return;
+  }
+
+  for (const { entry, frame } of frames) {
+    const button = document.createElement("button");
+    button.className = "keyframe-chip";
+    button.type = "button";
+    button.dataset.objectId = String(entry.id);
+    button.dataset.time = String(frame.time);
+    button.textContent = `${entry.name} · ${frame.time.toFixed(2)}s`;
+    keyframeList.append(button);
+  }
+  updateKeyframeControls();
+}
+
+function getFrameQuaternion(frame) {
+  return new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(...frame.rotation),
+  );
+}
+
+function applyAnimationTime(time) {
+  const duration = getAnimationDuration();
+  currentTime = THREE.MathUtils.clamp(time, 0, duration);
+  for (const entry of entries) {
+    const frames = entry.keyframes;
+    if (frames.length === 0) continue;
+
+    let before = frames[0];
+    let after = frames[frames.length - 1];
+    for (let index = 1; index < frames.length; index += 1) {
+      if (frames[index].time >= currentTime) {
+        before = frames[index - 1];
+        after = frames[index];
+        break;
+      }
+    }
+
+    const span = after.time - before.time;
+    const alpha = span > 0
+      ? THREE.MathUtils.clamp((currentTime - before.time) / span, 0, 1)
+      : 0;
+    entry.mesh.position.fromArray(before.position).lerp(
+      new THREE.Vector3().fromArray(after.position),
+      alpha,
+    );
+    entry.mesh.scale.fromArray(before.scale).lerp(
+      new THREE.Vector3().fromArray(after.scale),
+      alpha,
+    );
+    entry.mesh.quaternion.copy(getFrameQuaternion(before)).slerp(
+      getFrameQuaternion(after),
+      alpha,
+    );
+  }
+
+  if (selectedEntry) selectionHelper.setFromObject(selectedEntry.mesh);
+  updateProperties();
 }
 
 function selectEntry(entry) {
@@ -170,7 +281,9 @@ function addShape(type) {
     name: `${objectNames[type]} ${nextObjectNumber - 1}`,
     type,
     mesh,
+    keyframes: [],
   };
+  mesh.name = `Object_${entry.id}`;
   mesh.position.set(entries.length * 1.15, 0.5, 0);
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -178,16 +291,19 @@ function addShape(type) {
   modelRoot.add(mesh);
   selectEntry(entry);
   frameModel();
+  updateKeyframeList();
 }
 
 function deleteEntry(entry) {
   if (!entry) return;
+  stopPlayback();
   modelRoot.remove(entry.mesh);
   entry.mesh.geometry.dispose();
   entry.mesh.material.dispose();
   entries.splice(entries.indexOf(entry), 1);
   selectEntry(entries.at(-1) ?? null);
   frameModel();
+  updateKeyframeList();
 }
 
 function showStatus(message, isError = false) {
@@ -208,18 +324,55 @@ function downloadFile(contents, fileName, mimeType) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+function stopPlayback() {
+  isPlaying = false;
+  previousFrameTime = null;
+  updateKeyframeControls();
+}
+
+function createAnimationClip() {
+  const tracks = [];
+
+  for (const entry of entries) {
+    if (entry.keyframes.length < 2) continue;
+    const frames = [...entry.keyframes].sort((a, b) => a.time - b.time);
+    const times = frames.map((frame) => frame.time);
+    const positions = frames.flatMap((frame) => frame.position);
+    const rotations = frames.flatMap((frame) => {
+      const quaternion = getFrameQuaternion(frame);
+      return [quaternion.x, quaternion.y, quaternion.z, quaternion.w];
+    });
+    const scales = frames.flatMap((frame) => frame.scale);
+
+    tracks.push(
+      new THREE.VectorKeyframeTrack(`${entry.mesh.name}.position`, times, positions),
+      new THREE.QuaternionKeyframeTrack(`${entry.mesh.name}.quaternion`, times, rotations),
+      new THREE.VectorKeyframeTrack(`${entry.mesh.name}.scale`, times, scales),
+    );
+  }
+
+  if (tracks.length === 0) return null;
+  return new THREE.AnimationClip("ModelAnimation", getAnimationDuration(), tracks);
+}
+
 async function exportModel() {
   if (entries.length === 0) {
     showStatus("先に形状を追加してください。", true);
     return;
   }
 
+  stopPlayback();
   try {
+    const animationClip = createAnimationClip();
+    const hasKeyframes = entries.some((entry) => entry.keyframes.length > 0);
     modelRoot.updateMatrixWorld(true);
     if (exportFormat.value === "glb") {
       const exporter = new GLTFExporter();
       const binary = await new Promise((resolve, reject) => {
-        exporter.parse(modelRoot, resolve, reject, { binary: true });
+        exporter.parse(modelRoot, resolve, reject, {
+          binary: true,
+          animations: animationClip ? [animationClip] : [],
+        });
       });
       downloadFile(binary, "my-model.glb", "model/gltf-binary");
     } else {
@@ -227,7 +380,15 @@ async function exportModel() {
       const result = exporter.parse(modelRoot, { binary: true });
       downloadFile(result, "my-model.stl", "model/stl");
     }
-    showStatus(`${exportFormat.value.toUpperCase()}を書き出しました。`);
+    if (exportFormat.value === "stl" && hasKeyframes) {
+      showStatus("STLはアニメーション非対応です。GLBを選ぶと動きも保存できます。");
+    } else if (exportFormat.value === "glb" && animationClip) {
+      showStatus("アニメーション付きGLBを書き出しました。");
+    } else if (exportFormat.value === "glb" && hasKeyframes) {
+      showStatus("アニメーション化には同じ形状に2つ以上のキーフレームが必要です。");
+    } else {
+      showStatus(`${exportFormat.value.toUpperCase()}を書き出しました。`);
+    }
   } catch (error) {
     console.error(error);
     showStatus(`書き出しに失敗しました: ${error.message}`, true);
@@ -249,6 +410,7 @@ nameInput.addEventListener("input", () => {
   if (!selectedEntry) return;
   selectedEntry.name = nameInput.value || objectNames[selectedEntry.type];
   updateObjectList();
+  updateKeyframeList();
 });
 
 propertiesForm.addEventListener("input", (event) => {
@@ -258,6 +420,7 @@ propertiesForm.addEventListener("input", (event) => {
 
   const value = Number(event.target.value);
   if (!Number.isFinite(value)) return;
+  stopPlayback();
   if (transform === "rotation") {
     selectedEntry.mesh.rotation[axis] = THREE.MathUtils.degToRad(value);
   } else {
@@ -265,6 +428,92 @@ propertiesForm.addEventListener("input", (event) => {
       ? Math.max(value, 0.01)
       : value;
   }
+});
+
+addKeyframeButton.addEventListener("click", () => {
+  if (!selectedEntry) return;
+  stopPlayback();
+  const frame = {
+    time: currentTime,
+    position: selectedEntry.mesh.position.toArray(),
+    rotation: selectedEntry.mesh.rotation.toArray().slice(0, 3),
+    scale: selectedEntry.mesh.scale.toArray(),
+  };
+  const existingFrame = findCurrentKeyframe(selectedEntry);
+  if (existingFrame) {
+    Object.assign(existingFrame, frame);
+  } else {
+    selectedEntry.keyframes.push(frame);
+    selectedEntry.keyframes.sort((a, b) => a.time - b.time);
+  }
+  updateKeyframeList();
+  showStatus(`${selectedEntry.name} の ${currentTime.toFixed(2)} 秒にキーを設定しました。`);
+});
+
+deleteKeyframeButton.addEventListener("click", () => {
+  if (!selectedEntry) return;
+  const frame = findCurrentKeyframe(selectedEntry);
+  if (!frame) return;
+  selectedEntry.keyframes.splice(selectedEntry.keyframes.indexOf(frame), 1);
+  updateKeyframeList();
+  updateProperties();
+  showStatus("キーフレームを削除しました。");
+});
+
+keyframeList.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-object-id][data-time]");
+  if (!button) return;
+  const entry = entries.find((item) => item.id === Number(button.dataset.objectId));
+  if (!entry) return;
+  stopPlayback();
+  selectEntry(entry);
+  applyAnimationTime(Number(button.dataset.time));
+});
+
+animationTimeInput.addEventListener("input", () => {
+  const time = Number(animationTimeInput.value);
+  stopPlayback();
+  applyAnimationTime(time);
+});
+
+animationDurationInput.addEventListener("change", () => {
+  const previousDuration = getAnimationDuration();
+  const nextDuration = Number(animationDurationInput.value);
+  const lastKeyframe = Math.max(
+    0,
+    ...entries.flatMap((entry) => entry.keyframes.map((frame) => frame.time)),
+  );
+  if (
+    !Number.isFinite(nextDuration) ||
+    nextDuration < 0.1 ||
+    nextDuration > 60 ||
+    nextDuration < lastKeyframe
+  ) {
+    animationDurationInput.value = String(previousDuration);
+    showStatus("長さは0.1〜60秒で、最後のキーフレーム以降に設定してください。", true);
+    return;
+  }
+
+  animationDuration = nextDuration;
+  stopPlayback();
+  currentTime = Math.min(currentTime, nextDuration);
+  applyAnimationTime(currentTime);
+  updateKeyframeList();
+});
+
+animationPlayButton.addEventListener("click", () => {
+  if (isPlaying) {
+    stopPlayback();
+    return;
+  }
+  if (!hasAnimatableEntry()) {
+    showStatus("再生には同じ形状に2つ以上のキーフレームが必要です。", true);
+    return;
+  }
+  if (currentTime >= getAnimationDuration()) applyAnimationTime(0);
+  isPlaying = true;
+  previousFrameTime = null;
+  updateKeyframeControls();
 });
 
 colorInput.addEventListener("input", () => {
@@ -307,8 +556,25 @@ canvas.addEventListener("pointerup", (event) => {
 
 window.addEventListener("resize", resize);
 
-function animate() {
+function animate(timestamp = performance.now()) {
   controls.update();
+  if (isPlaying) {
+    const delta = previousFrameTime === null
+      ? 0
+      : Math.min((timestamp - previousFrameTime) / 1000, 0.1);
+    previousFrameTime = timestamp;
+    let nextTime = currentTime + delta;
+    const duration = getAnimationDuration();
+    if (nextTime >= duration) {
+      if (animationLoopInput.checked) {
+        nextTime %= duration;
+      } else {
+        nextTime = duration;
+        stopPlayback();
+      }
+    }
+    applyAnimationTime(nextTime);
+  }
   if (selectedEntry) selectionHelper.setFromObject(selectedEntry.mesh);
   renderer.render(scene, camera);
   requestAnimationFrame(animate);
@@ -317,4 +583,5 @@ function animate() {
 resize();
 updateObjectList();
 updateProperties();
+updateKeyframeList();
 animate();

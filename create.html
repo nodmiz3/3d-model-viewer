@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>モデル作成 - 3D Viewer</title>
-    <link rel="stylesheet" href="./styles.css?v=editor-2" />
+    <link rel="stylesheet" href="./styles.css?v=editor-3" />
   </head>
   <body>
     <main class="create-page" id="create-page">
@@ -98,12 +98,42 @@
             色
             <input id="property-color" type="color" />
           </label>
+          <div class="keyframe-actions">
+            <button id="add-keyframe" class="keyframe-button" type="button">この時刻にキーを追加 / 更新</button>
+            <button id="delete-keyframe" class="text-button" type="button">この時刻のキーを削除</button>
+          </div>
           <button id="delete-selected" class="delete-button" type="button">選択した形状を削除</button>
         </form>
       </aside>
 
+      <section class="timeline-panel" aria-label="アニメーション編集">
+        <div class="timeline-header">
+          <strong>アニメーション</strong>
+          <div class="timeline-options">
+            <label for="animation-duration">長さ</label>
+            <input id="animation-duration" type="number" min="0.1" max="60" step="0.5" value="5" />
+            <span>秒</span>
+            <label class="timeline-loop" for="animation-loop">
+              <input id="animation-loop" type="checkbox" checked />
+              ループ
+            </label>
+          </div>
+        </div>
+        <p class="timeline-tip">
+          時刻を選択して形状を編集し、キーを記録します。再生には同じ形状に2つ以上必要です。
+        </p>
+        <div class="timeline-controls">
+          <button id="animation-play" class="timeline-play" type="button" disabled>▶ 再生</button>
+          <input id="animation-time" type="range" min="0" max="5" step="0.01" value="0" aria-label="アニメーションの時間" />
+          <span id="animation-time-label" class="timeline-time-label">0.00 / 5.00 秒</span>
+        </div>
+        <div id="keyframe-list" class="keyframe-list" aria-label="登録済みキーフレーム">
+          <span class="keyframe-empty">プロパティで形状を編集し、「この時刻にキーを追加」を押してください。</span>
+        </div>
+      </section>
+
       <div class="create-hint">
-        左ドラッグで回転 ・ 右ドラッグで移動 ・ ホイールで拡大縮小
+        タイムラインの時刻を選択 → 形状を編集 → キーを追加 ・ 左ドラッグで視点回転
       </div>
       <div id="editor-status" class="editor-status" role="status" aria-live="polite"></div>
     </main>
@@ -116,6 +146,6 @@
         }
       }
     </script>
-    <script type="module" src="./create.js"></script>
+    <script type="module" src="./create.js?v=animation-1"></script>
   </body>
 </html>
