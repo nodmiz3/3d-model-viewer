@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>3D Model Viewer</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main class="viewer" id="viewer">
+      <canvas id="canvas"></canvas>
+
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span>3D Viewer</span>
+        </div>
+        <label class="upload-button" for="file-input">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14" />
+          </svg>
+          モデルを開く
+        </label>
+        <input id="file-input" type="file" accept=".glb,.gltf,.obj,.stl,.fbx" />
+      </header>
+
+      <aside class="panel">
+        <div class="panel-header">
+          <span>モデル情報</span>
+          <button id="reset-view" class="icon-button" type="button" title="視点をリセット">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M20 11a8 8 0 1 0-2.34 5.66M20 11V5m0 6h-6" />
+            </svg>
+          </button>
+        </div>
+        <dl class="model-meta">
+          <div>
+            <dt>ファイル</dt>
+            <dd id="file-name">未選択</dd>
+          </div>
+          <div>
+            <dt>サイズ</dt>
+            <dd id="file-size">--</dd>
+          </div>
+          <div>
+            <dt>形式</dt>
+            <dd id="file-type">--</dd>
+          </div>
+        </dl>
+        <label class="switch-row" for="grid-toggle">
+          <span>グリッド表示</span>
+          <input id="grid-toggle" type="checkbox" checked />
+          <span class="switch" aria-hidden="true"></span>
+        </label>
+        <div id="animation-panel" class="animation-panel" hidden>
+          <div class="animation-title">アニメーション</div>
+          <select id="animation-select" aria-label="アニメーションを選択"></select>
+          <div class="animation-controls">
+            <button id="animation-play" class="animation-button" type="button" title="再生">
+              <svg id="animation-play-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m8 5 11 7-11 7V5Z" />
+              </svg>
+            </button>
+            <input id="animation-progress" type="range" min="0" max="100" value="0" aria-label="再生位置" />
+            <span id="animation-time">0:00</span>
+          </div>
+          <label class="loop-row" for="animation-loop">
+            <span>ループ再生</span>
+            <input id="animation-loop" type="checkbox" checked />
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </div>
+      </aside>
+
+      <div id="drop-zone" class="drop-zone">
+        <div class="drop-card">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14" />
+          </svg>
+          <strong>モデルをドロップ</strong>
+          <span>GLB, GLTF, OBJ, STL, FBX</span>
+        </div>
+      </div>
+
+      <div id="loading" class="loading" aria-live="polite">
+        <span class="spinner"></span>
+        読み込み中...
+      </div>
+
+      <div id="empty-state" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
+            <path d="m4 7.5 8 4.5 8-4.5M12 12v9" />
+          </svg>
+        </div>
+        <h1>3Dモデルを選択</h1>
+        <p>ファイルをドラッグ＆ドロップするか、<br />上のボタンから選択してください</p>
+      </div>
+
+      <div class="controls-hint">
+        <span><b>左ドラッグ</b> 回転</span>
+        <span><b>右ドラッグ</b> 移動</span>
+        <span><b>ホイール</b> 拡大縮小</span>
+      </div>
+    </main>
+
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+        }
+      }
+    </script>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>
