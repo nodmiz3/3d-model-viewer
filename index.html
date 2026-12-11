@@ -15,12 +15,15 @@
           <span class="brand-mark" aria-hidden="true"></span>
           <span>3D Viewer</span>
         </div>
-        <label class="upload-button" for="file-input">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14" />
-          </svg>
-          モデルを開く
-        </label>
+        <div class="topbar-actions">
+          <a class="nav-button" href="./create.html">モデルを作成</a>
+          <label class="upload-button" for="file-input">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M5 20h14" />
+            </svg>
+            モデルを開く
+          </label>
+        </div>
         <input id="file-input" type="file" accept=".glb,.gltf,.obj,.stl,.fbx" />
       </header>
 
